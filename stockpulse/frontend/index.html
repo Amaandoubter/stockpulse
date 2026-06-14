@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>StockPulse — Market Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #1f2937;
+      --border:    #30363d;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --accent:    #58a6ff;
+      --green:     #3fb950;
+      --red:       #f85149;
+      --yellow:    #d29922;
+      --radius:    10px;
+      --font:      'Segoe UI', system-ui, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100vh;
+    }
+
+    /* ── Layout ── */
+    .app { display: flex; flex-direction: column; min-height: 100vh; }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.5px;
+    }
+    .logo span { color: var(--text); }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .search-bar {
+      display: flex;
+      align-items: center;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      gap: 8px;
+    }
+    .search-bar input {
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 0.9rem;
+      width: 180px;
+    }
+    .search-bar input::placeholder { color: var(--muted); }
+
+    .live-badge {
+      background: rgba(63,185,80,0.15);
+      color: var(--green);
+      border: 1px solid rgba(63,185,80,0.3);
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .live-dot {
+      width: 6px; height: 6px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      padding: 0 28px;
+      gap: 4px;
+    }
+    .nav-btn {
+      padding: 10px 18px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 500;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    main { flex: 1; padding: 24px 28px; max-width: 1400px; margin: 0 auto; width: 100%; }
+
+    /* ── Pages ── */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    /* ── Stats Row ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-value { font-size: 1.7rem; font-weight: 700; margin: 6px 0 4px; }
+    .stat-sub { font-size: 0.8rem; }
+    .up { color: var(--green); }
+    .down { color: var(--red); }
+    .neutral { color: var(--muted); }
+
+    /* ── Stocks Table ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .section-title { font-size: 1rem; font-weight: 600; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    th:hover { color: var(--text); }
+    td {
+      padding: 12px 14px;
+      font-size: 0.88rem;
+      border-bottom: 1px solid rgba(48,54,61,0.5);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.03); }
+
+    .symbol-cell { font-weight: 700; color: var(--accent); }
+    .company-cell { color: var(--muted); font-size: 0.82rem; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-green { background: rgba(63,185,80,0.15); color: var(--green); }
+    .badge-red { background: rgba(248,81,73,0.15); color: var(--red); }
+
+    .action-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      transition: all 0.2s;
+    }
+    .action-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .action-btn.active { border-color: var(--green); color: var(--green); }
+
+    /* ── Dashboard Grid ── */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 20px;
+    }
+    .movers-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .mover-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(48,54,61,0.5);
+    }
+    .mover-item:last-child { border-bottom: none; }
+    .mover-sym { font-weight: 700; font-size: 0.9rem; }
+    .mover-name { font-size: 0.75rem; color: var(--muted); }
+
+    /* ── Chart ── */
+    .chart-container { position: relative; height: 300px; }
+
+    /* ── Forms & Inputs ── */
+    .form-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 140px; }
+    label { font-size: 0.78rem; color: var(--muted); }
+    input, select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    select option { background: var(--surface2); }
+
+    .btn {
+      padding: 9px 20px;
+      border-radius: 7px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: var(--accent); color: #0d1117; }
+    .btn-primary:hover { background: #79b8ff; }
+    .btn-danger { background: rgba(248,81,73,0.15); color: var(--red); border: 1px solid rgba(248,81,73,0.3); }
+    .btn-danger:hover { background: rgba(248,81,73,0.25); }
+
+    /* ── Watchlist ── */
+    .watchlist-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .watchlist-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      position: relative;
+      transition: border-color 0.2s;
+    }
+    .watchlist-card:hover { border-color: var(--accent); }
+    .wl-sym { font-size: 1.1rem; font-weight: 700; color: var(--accent); }
+    .wl-name { font-size: 0.78rem; color: var(--muted); margin-bottom: 12px; }
+    .wl-price { font-size: 1.4rem; font-weight: 700; }
+    .wl-remove {
+      position: absolute;
+      top: 12px; right: 12px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+    }
+    .wl-remove:hover { color: var(--red); }
+
+    /* ── Alerts ── */
+    .alert-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(48,54,61,0.5);
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-info { display: flex; flex-direction: column; gap: 3px; }
+    .alert-sym { font-weight: 700; }
+    .alert-desc { font-size: 0.8rem; color: var(--muted); }
+    .alert-triggered { opacity: 0.5; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed;
+      bottom: 24px; right: 24px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 14px 20px;
+      font-size: 0.88rem;
+      z-index: 999;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.3s ease;
+      max-width: 300px;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { border-left: 3px solid var(--green); }
+    .toast.error { border-left: 3px solid var(--red); }
+
+    /* ── Stock Detail Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      width: 90%;
+      max-width: 720px;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 20px;
+    }
+    .modal-title { font-size: 1.4rem; font-weight: 700; }
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1.5rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .modal-close:hover { color: var(--text); }
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .modal-stat { background: var(--surface2); border-radius: 8px; padding: 12px; }
+    .modal-stat-label { font-size: 0.72rem; color: var(--muted); }
+    .modal-stat-value { font-size: 1.1rem; font-weight: 700; margin-top: 4px; }
+
+    /* ── Empty State ── */
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+    }
+    .empty-state .icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .empty-state p { font-size: 0.9rem; }
+
+    /* ── Loading ── */
+    .spinner {
+      display: inline-block;
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-row td { text-align: center; padding: 40px; color: var(--muted); }
+
+    @media (max-width: 900px) {
+      .dashboard-grid { grid-template-columns: 1fr; }
+      .modal-stats { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 600px) {
+      header { padding: 0 16px; }
+      nav { padding: 0 16px; }
+      main { padding: 16px; }
+      .search-bar input { width: 120px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">Stock<span>Pulse</span></div>
+    <div class="header-right">
+      <div class="search-bar">
+        <span>🔍</span>
+        <input type="text" id="searchInput" placeholder="Search symbol..." />
+      </div>
+      <div class="live-badge"><div class="live-dot"></div> Live</div>
+    </div>
+  </header>
+
+  <!-- Nav -->
+  <nav>
+    <button class="nav-btn active" onclick="showPage('dashboard')">📊 Dashboard</button>
+    <button class="nav-btn" onclick="showPage('markets')">📈 Markets</button>
+    <button class="nav-btn" onclick="showPage('watchlist')">⭐ Watchlist</button>
+    <button class="nav-btn" onclick="showPage('alerts')">🔔 Alerts</button>
+  </nav>
+
+  <main>
+
+    <!-- ── DASHBOARD PAGE ── -->
+    <div class="page active" id="page-dashboard">
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card">
+          <div class="stat-label">Market Status</div>
+          <div class="stat-value" style="font-size:1.2rem; color: var(--green);">● Open</div>
+          <div class="stat-sub neutral">NYSE / NASDAQ</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Tracked Stocks</div>
+          <div class="stat-value" id="totalStocks">—</div>
+          <div class="stat-sub neutral">in database</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Best Today</div>
+          <div class="stat-value up" id="bestStock">—</div>
+          <div class="stat-sub up" id="bestPct">Loading...</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Worst Today</div>
+          <div class="stat-value down" id="worstStock">—</div>
+          <div class="stat-sub down" id="worstPct">Loading...</div>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <!-- Chart -->
+        <div class="card">
+          <div class="section-header">
+            <div class="section-title">Price History</div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <select id="chartSymbol" onchange="loadChart()" style="padding:5px 10px; font-size:0.82rem;">
+                <option value="AAPL">AAPL</option>
+                <option value="GOOGL">GOOGL</option>
+                <option value="MSFT">MSFT</option>
+                <option value="TSLA">TSLA</option>
+                <option value="AMZN">AMZN</option>
+                <option value="NVDA">NVDA</option>
+                <option value="META">META</option>
+              </select>
+              <select id="chartDays" onchange="loadChart()" style="padding:5px 10px; font-size:0.82rem;">
+                <option value="30">1M</option>
+                <option value="90" selected>3M</option>
+                <option value="180">6M</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="priceChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Movers -->
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div class="card">
+            <div class="section-title" style="margin-bottom:12px; color: var(--green);">📈 Top Gainers</div>
+            <div id="gainersList"><div class="spinner"></div></div>
+          </div>
+          <div class="card">
+            <div class="section-title" style="margin-bottom:12px; color: var(--red);">📉 Top Losers</div>
+            <div id="losersList"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── MARKETS PAGE ── -->
+    <div class="page" id="page-markets">
+      <div class="card">
+        <div class="section-header">
+          <div class="section-title">All Stocks</div>
+          <div style="font-size:0.78rem; color:var(--muted);" id="lastUpdated">—</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortTable('symbol')">Symbol ↕</th>
+              <th>Company</th>
+              <th onclick="sortTable('price')">Price ↕</th>
+              <th onclick="sortTable('pct_change')">Change ↕</th>
+              <th>High</th>
+              <th>Low</th>
+              <th>Volume</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="stocksTable">
+            <tr class="loading-row"><td colspan="8"><div class="spinner"></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ── WATCHLIST PAGE ── -->
+    <div class="page" id="page-watchlist">
+      <div class="card" style="margin-bottom:20px;">
+        <div class="section-title" style="margin-bottom:14px;">Add to Watchlist</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Stock Symbol</label>
+            <select id="wlSymbol">
+              <option value="AAPL">AAPL — Apple Inc.</option>
+              <option value="GOOGL">GOOGL — Alphabet</option>
+              <option value="MSFT">MSFT — Microsoft</option>
+              <option value="TSLA">TSLA — Tesla</option>
+              <option value="AMZN">AMZN — Amazon</option>
+              <option value="NVDA">NVDA — NVIDIA</option>
+              <option value="META">META — Meta</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button class="btn btn-primary" onclick="addToWatchlist()">+ Add</button>
+          </div>
+        </div>
+      </div>
+      <div class="watchlist-grid" id="watchlistGrid">
+        <div style="color:var(--muted); font-size:0.9rem; padding:20px 0;"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+    <!-- ── ALERTS PAGE ── -->
+    <div class="page" id="page-alerts">
+      <div class="card" style="margin-bottom:20px;">
+        <div class="section-title" style="margin-bottom:14px;">Create Price Alert</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Symbol</label>
+            <select id="alertSymbol">
+              <option value="AAPL">AAPL</option>
+              <option value="GOOGL">GOOGL</option>
+              <option value="MSFT">MSFT</option>
+              <option value="TSLA">TSLA</option>
+              <option value="AMZN">AMZN</option>
+              <option value="NVDA">NVDA</option>
+              <option value="META">META</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Alert Type</label>
+            <select id="alertType">
+              <option value="above">Price goes ABOVE</option>
+              <option value="below">Price goes BELOW</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Target Price ($)</label>
+            <input type="number" id="alertPrice" placeholder="e.g. 200.00" step="0.01" min="0" />
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button class="btn btn-primary" onclick="createAlert()">+ Set Alert</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-title" style="margin-bottom:14px;">Your Alerts</div>
+        <div id="alertsList"><div class="spinner"></div></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Stock Detail Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="modalTitle">—</div>
+        <div style="color:var(--muted); font-size:0.85rem;" id="modalSubtitle">—</div>
+      </div>
+      <button class="modal-close" onclick="closeModalDirect()">✕</button>
+    </div>
+    <div class="modal-stats" id="modalStats"></div>
+    <div class="chart-container" style="height:240px;">
+      <canvas id="modalChart"></canvas>
+    </div>
+    <div style="margin-top:16px; display:flex; gap:10px;">
+      <button class="btn btn-primary" id="modalWatchBtn" onclick="addModalToWatchlist()">⭐ Add to Watchlist</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  const API = '/api';
+  let allStocks = [];
+  let sortKey = 'symbol';
+  let sortDir = 1;
+  let priceChart = null;
+  let modalChart = null;
+  let currentModalSymbol = '';
+
+  // ── Navigation ──────────────────────────────────────────────────────────────
+  function showPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    event.target.classList.add('active');
+
+    if (name === 'watchlist') loadWatchlist();
+    if (name === 'alerts') loadAlerts();
+    if (name === 'markets') renderStocksTable();
+  }
+
+  // ── Toast ────────────────────────────────────────────────────────────────────
+  function showToast(msg, type = 'success') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = `toast ${type} show`;
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // ── Fetch Helpers ────────────────────────────────────────────────────────────
+  async function apiFetch(url, opts = {}) {
+    const res = await fetch(API + url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...opts
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  }
+
+  // ── Format Helpers ───────────────────────────────────────────────────────────
+  function fmtPrice(v) { return v != null ? `$${parseFloat(v).toFixed(2)}` : '—'; }
+  function fmtVol(v) {
+    if (!v) return '—';
+    if (v >= 1e9) return (v / 1e9).toFixed(1) + 'B';
+    if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+    if (v >= 1e3) return (v / 1e3).toFixed(0) + 'K';
+    return v;
+  }
+  function fmtPct(v) {
+    if (v == null) return '—';
+    const sign = v >= 0 ? '+' : '';
+    return `${sign}${parseFloat(v).toFixed(2)}%`;
+  }
+  function pctClass(v) { return v == null ? 'neutral' : v >= 0 ? 'up' : 'down'; }
+
+  // ── Load All Stocks (cached) ─────────────────────────────────────────────────
+  async function loadStocks() {
+    try {
+      allStocks = await apiFetch('/stocks');
+      updateDashboardStats();
+      renderStocksTable();
+      loadMovers();
+      loadChart();
+    } catch (e) {
+      // API not available — load demo data
+      loadDemoData();
+    }
+  }
+
+  // ── Demo Data (works without backend) ───────────────────────────────────────
+  function loadDemoData() {
+    allStocks = [
+      { symbol:'AAPL', company_name:'Apple Inc.', sector:'Technology', price:189.30, open_price:187.00, high_price:191.05, low_price:186.50, volume:72400000, pct_change:1.23, recorded_at:'2024-02-01' },
+      { symbol:'GOOGL', company_name:'Alphabet Inc.', sector:'Technology', price:141.80, open_price:140.00, high_price:143.20, low_price:139.50, volume:25100000, pct_change:0.87, recorded_at:'2024-02-01' },
+      { symbol:'MSFT', company_name:'Microsoft Corp.', sector:'Technology', price:415.20, open_price:412.00, high_price:418.00, low_price:411.30, volume:18700000, pct_change:2.10, recorded_at:'2024-02-01' },
+      { symbol:'TSLA', company_name:'Tesla Inc.', sector:'Automotive', price:187.40, open_price:192.00, high_price:193.50, low_price:185.00, volume:94300000, pct_change:-2.40, recorded_at:'2024-02-01' },
+      { symbol:'AMZN', company_name:'Amazon.com Inc.', sector:'E-Commerce', price:175.60, open_price:173.00, high_price:177.00, low_price:172.50, volume:36800000, pct_change:1.50, recorded_at:'2024-02-01' },
+      { symbol:'NVDA', company_name:'NVIDIA Corp.', sector:'Semiconductors', price:661.40, open_price:650.00, high_price:668.00, low_price:648.00, volume:43600000, pct_change:3.80, recorded_at:'2024-02-01' },
+      { symbol:'META', company_name:'Meta Platforms Inc.', sector:'Social Media', price:484.10, open_price:490.00, high_price:492.00, low_price:481.00, volume:16200000, pct_change:-1.20, recorded_at:'2024-02-01' },
+    ];
+    updateDashboardStats();
+    renderStocksTable();
+    loadMovers();
+    loadDemoChart();
+    document.getElementById('lastUpdated').textContent = '⚠️ Demo mode (start backend for live data)';
+  }
+
+  function loadDemoChart() {
+    const labels = [];
+    const data = [];
+    let price = 180;
+    const today = new Date();
+    for (let i = 89; i >= 0; i--) {
+      const d = new Date(today); d.setDate(d.getDate() - i);
+      labels.push(d.toLocaleDateString('en-US', { month:'short', day:'numeric' }));
+      price += (Math.random() - 0.45) * 4;
+      data.push(parseFloat(price.toFixed(2)));
+    }
+    renderLineChart('priceChart', labels, data, 'AAPL', priceChart, c => priceChart = c);
+  }
+
+  // ── Dashboard Stats ──────────────────────────────────────────────────────────
+  function updateDashboardStats() {
+    document.getElementById('totalStocks').textContent = allStocks.length;
+    const withChange = allStocks.filter(s => s.pct_change != null);
+    if (!withChange.length) return;
+    const best = withChange.reduce((a, b) => b.pct_change > a.pct_change ? b : a);
+    const worst = withChange.reduce((a, b) => b.pct_change < a.pct_change ? b : a);
+    document.getElementById('bestStock').textContent = best.symbol;
+    document.getElementById('bestPct').textContent = fmtPct(best.pct_change);
+    document.getElementById('worstStock').textContent = worst.symbol;
+    document.getElementById('worstPct').textContent = fmtPct(worst.pct_change);
+  }
+
+  // ── Markets Table ────────────────────────────────────────────────────────────
+  function renderStocksTable() {
+    const query = document.getElementById('searchInput').value.toLowerCase();
+    let data = [...allStocks];
+    if (query) data = data.filter(s =>
+      s.symbol.toLowerCase().includes(query) ||
+      s.company_name.toLowerCase().includes(query)
+    );
+    data.sort((a, b) => {
+      let av = a[sortKey], bv = b[sortKey];
+      if (typeof av === 'string') return sortDir * av.localeCompare(bv);
+      return sortDir * ((av || 0) - (bv || 0));
+    });
+
+    const tbody = document.getElementById('stocksTable');
+    if (!data.length) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:40px; color:var(--muted);">No stocks found</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.map(s => `
+      <tr style="cursor:pointer;" onclick="openModal('${s.symbol}')">
+        <td class="symbol-cell">${s.symbol}</td>
+        <td>
+          <div>${s.company_name}</div>
+          <div class="company-cell">${s.sector || ''}</div>
+        </td>
+        <td><strong>${fmtPrice(s.price)}</strong></td>
+        <td>
+          <span class="badge ${s.pct_change >= 0 ? 'badge-green' : 'badge-red'}">
+            ${fmtPct(s.pct_change)}
+          </span>
+        </td>
+        <td>${fmtPrice(s.high_price)}</td>
+        <td>${fmtPrice(s.low_price)}</td>
+        <td>${fmtVol(s.volume)}</td>
+        <td onclick="event.stopPropagation()">
+          <button class="action-btn" onclick="quickAddWatchlist('${s.symbol}', this)">⭐ Watch</button>
+        </td>
+      </tr>
+    `).join('');
+
+    if (allStocks.length && data[0].recorded_at) {
+      document.getElementById('lastUpdated').textContent =
+        'Last updated: ' + new Date(allStocks[0].recorded_at).toLocaleDateString();
+    }
+  }
+
+  function sortTable(key) {
+    if (sortKey === key) sortDir *= -1;
+    else { sortKey = key; sortDir = 1; }
+    renderStocksTable();
+  }
+
+  // ── Movers ───────────────────────────────────────────────────────────────────
+  async function loadMovers() {
+    try {
+      const data = await apiFetch('/stocks/meta/movers');
+      renderMovers(data.gainers.slice(0, 3), 'gainersList', true);
+      renderMovers(data.losers.slice(0, 3), 'losersList', false);
+    } catch {
+      // Use demo data
+      const sorted = [...allStocks].sort((a, b) => (b.pct_change || 0) - (a.pct_change || 0));
+      renderMovers(sorted.slice(0, 3), 'gainersList', true);
+      renderMovers(sorted.slice(-3).reverse(), 'losersList', false);
+    }
+  }
+
+  function renderMovers(items, elId, isGain) {
+    const el = document.getElementById(elId);
+    if (!items.length) { el.innerHTML = '<div style="color:var(--muted); font-size:0.85rem;">No data</div>'; return; }
+    el.innerHTML = items.map(s => `
+      <div class="mover-item">
+        <div>
+          <div class="mover-sym">${s.symbol}</div>
+          <div class="mover-name">${s.company_name}</div>
+        </div>
+        <span class="badge ${isGain ? 'badge-green' : 'badge-red'}">${fmtPct(s.pct_change)}</span>
+      </div>
+    `).join('');
+  }
+
+  // ── Chart ────────────────────────────────────────────────────────────────────
+  async function loadChart() {
+    const symbol = document.getElementById('chartSymbol').value;
+    const days = document.getElementById('chartDays').value;
+    try {
+      const { history } = await apiFetch(`/stocks/${symbol}?days=${days}`);
+      const labels = history.map(h => new Date(h.recorded_at).toLocaleDateString('en-US', { month:'short', day:'numeric' }));
+      const prices = history.map(h => h.close_price);
+      renderLineChart('priceChart', labels, prices, symbol, priceChart, c => priceChart = c);
+    } catch {
+      loadDemoChart();
+    }
+  }
+
+  function renderLineChart(canvasId, labels, data, label, existingChart, setter) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    if (existingChart) existingChart.destroy();
+
+    const isUp = data[data.length - 1] >= data[0];
+    const color = isUp ? '#3fb950' : '#f85149';
+    const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+    gradient.addColorStop(0, isUp ? 'rgba(63,185,80,0.3)' : 'rgba(248,81,73,0.3)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label,
+          data,
+          borderColor: color,
+          backgroundColor: gradient,
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 5,
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#1f2937',
+            borderColor: '#30363d',
+            borderWidth: 1,
+            titleColor: '#8b949e',
+            bodyColor: '#e6edf3',
+            callbacks: { label: ctx => `$${ctx.parsed.y.toFixed(2)}` }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(48,54,61,0.5)' },
+            ticks: { color: '#8b949e', maxTicksLimit: 8, font: { size: 11 } }
+          },
+          y: {
+            grid: { color: 'rgba(48,54,61,0.5)' },
+            ticks: { color: '#8b949e', callback: v => '$' + v.toFixed(0), font: { size: 11 } }
+          }
+        }
+      }
+    });
+    setter(chart);
+  }
+
+  // ── Modal ────────────────────────────────────────────────────────────────────
+  async function openModal(symbol) {
+    currentModalSymbol = symbol;
+    document.getElementById('modalOverlay').classList.add('open');
+    const stock = allStocks.find(s => s.symbol === symbol);
+    document.getElementById('modalTitle').textContent = `${symbol} — ${stock?.company_name || ''}`;
+    document.getElementById('modalSubtitle').textContent = stock?.sector || '';
+    document.getElementById('modalStats').innerHTML = `
+      <div class="modal-stat"><div class="modal-stat-label">Price</div><div class="modal-stat-value">${fmtPrice(stock?.price)}</div></div>
+      <div class="modal-stat"><div class="modal-stat-label">Change</div><div class="modal-stat-value ${pctClass(stock?.pct_change)}">${fmtPct(stock?.pct_change)}</div></div>
+      <div class="modal-stat"><div class="modal-stat-label">High</div><div class="modal-stat-value">${fmtPrice(stock?.high_price)}</div></div>
+      <div class="modal-stat"><div class="modal-stat-label">Volume</div><div class="modal-stat-value">${fmtVol(stock?.volume)}</div></div>
+    `;
+
+    // Load chart
+    try {
+      const { history } = await apiFetch(`/stocks/${symbol}?days=90`);
+      const labels = history.map(h => new Date(h.recorded_at).toLocaleDateString('en-US', { month:'short', day:'numeric' }));
+      const prices = history.map(h => h.close_price);
+      renderLineChart('modalChart', labels, prices, symbol, modalChart, c => modalChart = c);
+    } catch {
+      // demo modal chart
+      const labels = [], prices = [];
+      let p = stock?.price ? stock.price * 0.85 : 150;
+      const today = new Date();
+      for (let i = 89; i >= 0; i--) {
+        const d = new Date(today); d.setDate(d.getDate() - i);
+        labels.push(d.toLocaleDateString('en-US', { month:'short', day:'numeric' }));
+        p += (Math.random() - 0.44) * (stock?.price * 0.01 || 2);
+        prices.push(parseFloat(p.toFixed(2)));
+      }
+      renderLineChart('modalChart', labels, prices, symbol, modalChart, c => modalChart = c);
+    }
+  }
+
+  function closeModal(e) {
+    if (e.target === document.getElementById('modalOverlay')) closeModalDirect();
+  }
+  function closeModalDirect() {
+    document.getElementById('modalOverlay').classList.remove('open');
+    if (modalChart) { modalChart.destroy(); modalChart = null; }
+  }
+  async function addModalToWatchlist() {
+    await quickAddWatchlist(currentModalSymbol, document.getElementById('modalWatchBtn'));
+  }
+
+  // ── Watchlist ────────────────────────────────────────────────────────────────
+  async function loadWatchlist() {
+    const grid = document.getElementById('watchlistGrid');
+    try {
+      const items = await apiFetch('/watchlist');
+      if (!items.length) {
+        grid.innerHTML = `<div class="empty-state"><div class="icon">⭐</div><p>Your watchlist is empty.<br>Add stocks from the Markets tab.</p></div>`;
+        return;
+      }
+      grid.innerHTML = items.map(s => `
+        <div class="watchlist-card">
+          <button class="wl-remove" onclick="removeFromWatchlist('${s.symbol}')">✕</button>
+          <div class="wl-sym">${s.symbol}</div>
+          <div class="wl-name">${s.company_name}</div>
+          <div class="wl-price ${pctClass(s.pct_change)}">${fmtPrice(s.price)}</div>
+          <div style="margin-top:6px;">
+            <span class="badge ${s.pct_change >= 0 ? 'badge-green' : 'badge-red'}">${fmtPct(s.pct_change)}</span>
+          </div>
+        </div>
+      `).join('');
+    } catch {
+      grid.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>Backend not connected.<br>Start the Node.js server to use the watchlist.</p></div>`;
+    }
+  }
+
+  async function addToWatchlist() {
+    const symbol = document.getElementById('wlSymbol').value;
+    try {
+      await apiFetch('/watchlist', { method:'POST', body: JSON.stringify({ symbol }) });
+      showToast(`${symbol} added to watchlist`);
+      loadWatchlist();
+    } catch { showToast('Failed to add to watchlist', 'error'); }
+  }
+
+  async function quickAddWatchlist(symbol, btn) {
+    try {
+      await apiFetch('/watchlist', { method:'POST', body: JSON.stringify({ symbol }) });
+      btn.textContent = '✓ Watching';
+      btn.classList.add('active');
+      showToast(`${symbol} added to watchlist`);
+    } catch { showToast('Start backend to use watchlist', 'error'); }
+  }
+
+  async function removeFromWatchlist(symbol) {
+    try {
+      await apiFetch(`/watchlist/${symbol}`, { method:'DELETE' });
+      showToast(`${symbol} removed`);
+      loadWatchlist();
+    } catch { showToast('Error removing stock', 'error'); }
+  }
+
+  // ── Alerts ───────────────────────────────────────────────────────────────────
+  async function loadAlerts() {
+    const el = document.getElementById('alertsList');
+    try {
+      const items = await apiFetch('/alerts');
+      if (!items.length) {
+        el.innerHTML = `<div class="empty-state"><div class="icon">🔔</div><p>No alerts set yet.</p></div>`;
+        return;
+      }
+      el.innerHTML = items.map(a => `
+        <div class="alert-item ${a.triggered ? 'alert-triggered' : ''}">
+          <div class="alert-info">
+            <div class="alert-sym">${a.symbol} <span style="font-weight:400; color:var(--muted);">${a.company_name}</span></div>
+            <div class="alert-desc">
+              Alert when price goes <strong>${a.alert_type}</strong> $${parseFloat(a.target_price).toFixed(2)}
+              ${a.triggered ? ' — <span style="color:var(--green);">✓ Triggered</span>' : ''}
+            </div>
+          </div>
+          <button class="btn btn-danger" onclick="deleteAlert(${a.id})">Delete</button>
+        </div>
+      `).join('');
+    } catch {
+      el.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>Start the backend to manage alerts.</p></div>`;
+    }
+  }
+
+  async function createAlert() {
+    const symbol = document.getElementById('alertSymbol').value;
+    const alert_type = document.getElementById('alertType').value;
+    const target_price = parseFloat(document.getElementById('alertPrice').value);
+    if (!target_price || target_price <= 0) { showToast('Enter a valid price', 'error'); return; }
+    try {
+      await apiFetch('/alerts', { method:'POST', body: JSON.stringify({ symbol, alert_type, target_price }) });
+      showToast(`Alert set for ${symbol}`);
+      document.getElementById('alertPrice').value = '';
+      loadAlerts();
+    } catch { showToast('Start backend to create alerts', 'error'); }
+  }
+
+  async function deleteAlert(id) {
+    try {
+      await apiFetch(`/alerts/${id}`, { method:'DELETE' });
+      showToast('Alert deleted');
+      loadAlerts();
+    } catch { showToast('Error deleting alert', 'error'); }
+  }
+
+  // ── Search ───────────────────────────────────────────────────────────────────
+  document.getElementById('searchInput').addEventListener('input', renderStocksTable);
+
+  // ── Init ─────────────────────────────────────────────────────────────────────
+  loadStocks();
+
+  // Auto-refresh every 60 seconds
+  setInterval(loadStocks, 60000);
+</script>
+</body>
+</html>
